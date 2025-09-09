@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Resource Manager (Singleton) — LMS Demo</title>
+  <style>
+    :root{
+      --bg:#0f1724;
+      --card:#0b1220;
+      --muted:#98a1b3;
+      --accent-1:#6EE7B7;
+      --accent-2:#60A5FA;
+      --glass: rgba(255,255,255,0.04);
+      --glass-2: rgba(255,255,255,0.02);
+      --success: #22c55e;
+      --danger: #f97373;
+      --radius:16px;
+      --glass-border: rgba(255,255,255,0.06);
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial}
+    body{background: radial-gradient(1200px 400px at 10% 10%, rgba(96,165,250,0.08), transparent), radial-gradient(1000px 400px at 90% 90%, rgba(110,231,183,0.06), transparent), var(--bg); color:#e6eef8; -webkit-font-smoothing:antialiased}
+
+    .app{
+      max-width:1100px;margin:40px auto;padding:28px;display:grid;grid-template-columns: 1fr 380px;gap:28px;
+    }
+
+    header{grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+    .brand{display:flex;align-items:center;gap:14px}
+    .logo{width:54px;height:54px;border-radius:12px;background:linear-gradient(135deg,var(--accent-2),var(--accent-1));display:flex;align-items:center;justify-content:center;font-weight:700;color:#0b1220;box-shadow:0 8px 30px rgba(2,6,23,0.6)}
+    h1{font-size:20px;margin:0}
+    p.lead{margin:0;color:var(--muted);font-size:13px}
+
+    /* Resource list card */
+    .card{background:linear-gradient(180deg,var(--glass), var(--glass-2));border:1px solid var(--glass-border);padding:18px;border-radius:var(--radius);backdrop-filter: blur(8px);box-shadow: 0 6px 30px rgba(2,6,23,0.6)}
+
+    .resources{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:12px}
+    .resource{
+      padding:12px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.03);display:flex;flex-direction:column;gap:10px;transition:transform .22s ease, box-shadow .22s ease;
+    }
+    .resource:hover{transform:translateY(-6px);box-shadow:0 12px 30px rgba(2,6,23,0.6)}
+
+    .r-top{display:flex;align-items:center;justify-content:space-between}
+    .r-type{font-weight:600}
+    .r-key{font-size:12px;color:var(--muted)}
+
+    .meter{height:8px;border-radius:999px;background:linear-gradient(90deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02));overflow:hidden}
+    .meter > i{display:block;height:100%;border-radius:999px;width:0%;background: linear-gradient(90deg,var(--accent-1), var(--accent-2));transition:width .4s cubic-bezier(.2,.9,.3,1)}
+    .meta{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--muted)}
+
+    .actions{display:flex;gap:8px}
+    button.btn{padding:8px 12px;border-radius:10px;border:0;cursor:pointer;font-weight:600;background:transparent;color:inherit}
+    button.primary{background:linear-gradient(90deg,var(--accent-2),var(--accent-1));color:#071029;box-shadow:0 8px 18px rgba(96,165,250,0.08)}
+    button.ghost{border:1px solid rgba(255,255,255,0.04)}
+
+    /* right sidebar */
+    .sidebar{display:flex;flex-direction:column;gap:14px}
+    .stat{display:flex;gap:12px;align-items:center}
+    .stat .num{font-size:18px;font-weight:700}
+    .small{font-size:12px;color:var(--muted)}
+
+    form{display:flex;flex-direction:column;gap:10px}
+    label{font-size:13px;color:var(--muted)}
+    input,select{background:transparent;border:1px solid rgba(255,255,255,0.04);padding:10px;border-radius:10px;color:inherit}
+
+    .history{max-height:240px;overflow:auto;padding-right:6px}
+    .event{padding:8px;border-radius:8px;background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent);border:1px solid rgba(255,255,255,0.02);margin-bottom:8px}
+    .event .meta{font-size:12px;color:var(--muted)}
+
+    footer{grid-column:1 / -1;margin-top:18px;color:var(--muted);font-size:13px;text-align:center}
+
+    @media (max-width:980px){
+      .app{grid-template-columns:1fr; padding:18px}
+      .sidebar{order:2}
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <div class="logo">RM</div>
+        <div>
+          <h1>Resource Manager — LMS (singleton demo)</h1>
+          <p class="lead">Allocate, reserve, and release shared LMS resources (seats, VMs, licenses).</p>
+        </div>
+      </div>
+      <div class="small">Demo — client-side singleton + localStorage</div>
+    </header>
+
+    <section class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <div style="display:flex;flex-direction:column">
+          <strong>Available Resources</strong>
+          <span class="small">Click a resource to allocate or release.</span>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn ghost" id="btn-reset">Reset demo</button>
+          <button class="btn" id="btn-simulate">Simulate concurrent</button>
+        </div>
+      </div>
+
+      <div class="resources" id="resources"></div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="card">
+        <strong>Quick Allocate</strong>
+        <form id="alloc-form">
+          <label for="res-select">Resource</label>
+          <select id="res-select"></select>
+
+          <label for="qty">Quantity</label>
+          <input type="number" id="qty" min="1" value="1" />
+
+          <label for="user">User ID</label>
+          <input id="user" value="student_01" />
+
+          <div style="display:flex;gap:8px;margin-top:6px">
+            <button type="submit" class="btn primary">Allocate</button>
+            <button type="button" id="btn-release" class="btn ghost">Release Last</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <strong>Stats</strong>
+        <div style="margin-top:8px">
+          <div class="stat"><div class="num" id="total-res">0</div><div class="small">resource types</div></div>
+          <div class="stat"><div class="num" id="total-cap">0</div><div class="small">total capacity</div></div>
+          <div class="stat"><div class="num" id="total-used">0</div><div class="small">currently used</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <strong>Activity</strong>
+        <div class="history" id="history"></div>
+      </div>
+    </aside>
+
+    <footer>Styled demo UI — singleton pattern simulated in browser. Want this wired to a backend (Node + Mongo + Redis)? I can generate server code.</footer>
+  </div>
+
+  <script>
+    // ResourceManager Singleton (client-side demo). Uses localStorage to persist state across reloads.
+    const ResourceManager = (function(){
+      let instance;
+
+      function create() {
+        // initial demo resources
+        const defaultState = {
+          resources: [
+            { type: 'seat', key: 'live-session-101', capacity: 20, used: 5, meta: {desc:'Live session seats'} },
+            { type: 'vm', key: 'lab-vm-small', capacity: 8, used: 2, meta:{cpu:2,ram:4} },
+            { type: 'license', key: 'matlab-edu', capacity: 5, used: 1, meta:{vendor:'MathSoft'} },
+            { type: 'transcoder', key: 'video-transcode', capacity: 3, used: 0, meta:{} }
+          ],
+          allocations: [] // {id, resourceKey, userId, quantity, status, ts}
+        };
+
+        function load(){
+          const raw = localStorage.getItem('rm_state_v1');
+          if(!raw) return JSON.parse(JSON.stringify(defaultState));
+          try{return JSON.parse(raw)}catch(e){return JSON.parse(JSON.stringify(defaultState))}
+        }
+        function save(state){ localStorage.setItem('rm_state_v1', JSON.stringify(state)); }
+
+        let state = load();
+
+        function findResource(key){ return state.resources.find(r=>r.key===key); }
+
+        return {
+          getState(){ return JSON.parse(JSON.stringify(state)); },
+          listResources(){ return state.resources.map(r=>Object.assign({},r)); },
+          allocate({resourceKey,userId,quantity=1}){
+            const r = findResource(resourceKey);
+            if(!r) throw new Error('resource not found');
+            if(r.used + quantity > r.capacity) throw new Error('insufficient capacity');
+            // create allocation
+            const id = 'alloc_' + Math.random().toString(36).slice(2,9);
+            const alloc = { id, resourceKey, userId, quantity, status:'active', ts: Date.now() };
+            state.allocations.push(alloc);
+            r.used += quantity;
+            save(state);
+            return alloc;
+          },
+          releaseLast(){
+            const last = state.allocations.slice().reverse().find(a=>a.status==='active');
+            if(!last) throw new Error('no active allocation');
+            last.status = 'released';
+            last.releasedAt = Date.now();
+            const r = findResource(last.resourceKey);
+            if(r) r.used = Math.max(0, r.used - last.quantity);
+            save(state);
+            return last;
+          },
+          reset(){ state = JSON.parse(JSON.stringify(defaultState)); save(state); },
+          simulateConcurrent(resourceKey, attempts=6){
+            // naive concurrent simulator: tries allocations in rapid succession
+            const results = [];
+            for(let i=0;i<attempts;i++){
+              try{ results.push({ok:true, alloc: this.allocate({resourceKey,userId:'sim_'+i,quantity:1})}); }
+              catch(e){ results.push({ok:false,err:e.message}); }
+            }
+            return results;
+          }
+        }
+      }
+
+      return {
+        getInstance(){
+          if(!instance) instance = create();
+          return instance;
+        }
+      }
+    })();
+
+    // --- UI glue ---
+    const rm = ResourceManager.getInstance();
+    const resourcesEl = document.getElementById('resources');
+    const selectEl = document.getElementById('res-select');
+    const historyEl = document.getElementById('history');
+
+    function render(){
+      const resources = rm.listResources();
+      resourcesEl.innerHTML = '';
+      selectEl.innerHTML = '';
+
+      resources.forEach(r=>{
+        const node = document.createElement('div'); node.className='resource';
+        node.innerHTML = `
+          <div class="r-top"><div>
+            <div class="r-type">${r.type.toUpperCase()}</div>
+            <div class="r-key">${r.key}</div>
+          </div>
+          <div style="text-align:right"><strong style="font-size:14px">${r.capacity - r.used}</strong><div class="small">free</div></div></div>
+          <div class="meter"><i style="width:${Math.round((r.used/r.capacity)*100)}%"></i></div>
+          <div class="meta"><div>${r.used} used / ${r.capacity} cap</div>
+            <div class="actions">
+              <button class="btn primary" data-action="alloc" data-key="${r.key}">Allocate</button>
+              <button class="btn ghost" data-action="release" data-key="${r.key}">Release</button>
+            </div>
+          </div>
+        `;
+        resourcesEl.appendChild(node);
+
+        const opt = document.createElement('option'); opt.value = r.key; opt.textContent = `${r.key} — ${r.type} (free ${r.capacity - r.used})`;
+        selectEl.appendChild(opt);
+      });
+
+      // stats
+      const st = rm.getState();
+      document.getElementById('total-res').textContent = String(st.resources.length);
+      document.getElementById('total-cap').textContent = String(st.resources.reduce((s,r)=>s+r.capacity,0));
+      document.getElementById('total-used').textContent = String(st.resources.reduce((s,r)=>s+r.used,0));
+
+      // activity
+      const items = st.allocations.slice().reverse();
+      historyEl.innerHTML = items.map(it=>`<div class="event"><div style="display:flex;justify-content:space-between"><div><strong>${it.userId}</strong> <span class="small">${it.quantity}× ${it.resourceKey}</span></div><div class="small">${new Date(it.ts).toLocaleString()}</div></div><div class="meta">status: ${it.status}</div></div>`).join('');
+    }
+
+    // click handlers
+    document.body.addEventListener('click', async (e)=>{
+      const btn = e.target.closest('button[data-action]');
+      if(!btn) return;
+      const action = btn.dataset.action;
+      const key = btn.dataset.key;
+      try{
+        if(action==='alloc'){
+          const alloc = rm.allocate({resourceKey:key,userId:document.getElementById('user').value,quantity:1});
+          flash(`${alloc.userId} allocated ${alloc.quantity} × ${alloc.resourceKey}`);
+        } else if(action==='release'){
+          // releases last active allocation for that resource (demo)
+          const st = rm.getState();
+          const last = st.allocations.slice().reverse().find(a=>a.resourceKey===key && a.status==='active');
+          if(!last) throw new Error('no active allocation for this resource');
+          // mark released
+          rm.releaseLast(); // simple release
+          flash(`Released allocation ${last.id}`);
+        }
+      }catch(err){ flash(err.message || err); }
+      render();
+    });
+
+    // form allocate
+    document.getElementById('alloc-form').addEventListener('submit', (ev)=>{
+      ev.preventDefault();
+      const resourceKey = selectEl.value;
+      const qty = parseInt(document.getElementById('qty').value,10) || 1;
+      const userId = document.getElementById('user').value || 'anon';
+      try{
+        const alloc = rm.allocate({resourceKey,userId,quantity:qty});
+        flash(`Allocated ${alloc.quantity} × ${alloc.resourceKey} to ${alloc.userId}`);
+      }catch(e){ flash(e.message); }
+      render();
+    });
+
+    document.getElementById('btn-release').addEventListener('click', ()=>{
+      try{ const r = rm.releaseLast(); flash(`Released ${r.id}`); }catch(e){flash(e.message);} render();
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', ()=>{ if(confirm('Reset demo state?')){ rm.reset(); render(); flash('State reset'); }});
+
+    document.getElementById('btn-simulate').addEventListener('click', ()=>{
+      const key = selectEl.value;
+      const results = rm.simulateConcurrent(key, 8);
+      results.forEach((r,i)=>{ if(r.ok) flash(`sim ok ${i} -> ${r.alloc.id}`); else flash(`sim fail ${i}: ${r.err}`); });
+      render();
+    });
+
+    function flash(msg){
+      const e = document.createElement('div'); e.textContent = msg; e.style.position='fixed'; e.style.right='18px'; e.style.bottom=(18 + Math.random()*50)+'px'; e.style.background='linear-gradient(90deg,var(--accent-2),var(--accent-1))'; e.style.color='#071029'; e.style.padding='10px 12px'; e.style.borderRadius='10px'; e.style.boxShadow='0 8px 30px rgba(2,6,23,0.6)'; e.style.fontWeight=700; document.body.appendChild(e);
+      setTimeout(()=>{ e.style.transition='all .6s ease'; e.style.opacity=0; e.style.transform='translateX(40px)'; setTimeout(()=>e.remove(),700); },1600);
+    }
+
+    // initial render
+    render();
+
+  </script>
+</body>
+</html>
